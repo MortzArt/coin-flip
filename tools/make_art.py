@@ -19,7 +19,7 @@ The animations are 72x16 at 25 fps for the front display; the back pictures are 
 
 Run it with the project's Python (3.14 + Pillow):
 
-    /Users/MortzArt/Documents/fun-projects/busybar/.tools/venv/bin/python tools/make_art.py
+    ../../.tools/venv/bin/python tools/make_art.py
 
 The .anim files are packed with the firmware's own encoder (scripts/seq2anim.py). FIRMWARE points at a copy of
 busybar-firmware; without it the copy in <busybar>/.tools is used.
