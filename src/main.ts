@@ -40,6 +40,8 @@ type State = {
   result: string;
   /** While a number is drawn, what the text area flickers through. */
   flicker: string;
+  /** Number mode: the wheel sets the range end instead of changing the mode, until the wheel is pressed again. */
+  editing: boolean;
   /** Counts throws, so each throw's animation is a new element and always starts again from its first frame. */
   throws: number;
   history: Record<Mode, string[]>;
@@ -187,10 +189,13 @@ function front(s: State): Element[] {
     { id: `anim_${s.mode}_${s.throws % 2}`, type: "animation", path: `animations/${s.mode}.anim`, section: sec.name, loop: sec.loop, x: 0, y: 0, z_index: 1 },
   ];
   const X = 21;
-  if (s.phase === "idle" || (s.phase === "rest" && !s.result)) {
-    const word = s.mode === "number" ? `1-${s.end}` : s.mode === "coin" ? "FLIP" : "ROLL";
-    elements.push(text("word", word, "bold", WHITE, X, -2, { z_index: 2 }));
-    elements.push(text("hint", "HOLD START", "tiny", GRAY, X, 10, { z_index: 2 }));
+  if (s.editing) {
+    elements.push(text("word", `1-${s.end}`, "bold", COLOR.number, X, -2, { z_index: 2 }));
+    elements.push(text("hint", "SET RANGE", "tiny", GRAY, X, 10, { z_index: 2 }));
+  } else if (s.phase === "idle" || (s.phase === "rest" && !s.result)) {
+    // The mode's name, so turning the wheel says where it went.
+    elements.push(text("word", TITLE[s.mode], "bold", WHITE, X, -2, { z_index: 2 }));
+    elements.push(text("hint", s.mode === "number" ? `1-${s.end}` : "HOLD START", "tiny", GRAY, X, 10, { z_index: 2 }));
   } else if (s.phase === "charge") {
     elements.push(text("word", "READY", "bold", WHITE, X, -2, { z_index: 2 }));
     elements.push(text("hint", "LET GO", "tiny", GRAY, X, 10, { z_index: 2 }));
@@ -233,7 +238,7 @@ function back(s: State): Element[] {
   elements.push(text("b_history", past ? `LAST: ${past}` : "NO THROWS YET", "tiny", GRAY, right, 36, on));
   if (s.mode === "number") elements.push(text("b_range", `RANGE 1-${s.end}`, "tiny", GRAY, right, 45, on));
 
-  const hints = s.mode === "number" ? "WHEEL range   PRESS mode" : "PRESS WHEEL  next mode";
+  const hints = s.editing ? "TURN range   PRESS done" : s.mode === "number" ? "TURN mode   PRESS set range" : "TURN WHEEL  change mode";
   elements.push(text("b_hint1", "HOLD START, LET GO to throw", "tiny", GRAY, 74, 62, { display: "back", align: "top_mid" }));
   elements.push(text("b_hint2", hints, "tiny", GRAY, 74, 71, { display: "back", align: "top_mid" }));
   return elements;
@@ -247,7 +252,7 @@ function back(s: State): Element[] {
 function main(): void {
   const screen = createScreen();
   let settings = readSettings(null);
-  const state: State = { mode: "coin", phase: "idle", end: 100, result: "", flicker: "", throws: 0, history: { coin: [], dice: [], number: [] } };
+  const state: State = { mode: "coin", phase: "idle", end: 100, result: "", flicker: "", editing: false, throws: 0, history: { coin: [], dice: [], number: [] } };
   let saved = "";
   let ready = false;
   let stopped = false;
@@ -279,6 +284,7 @@ function main(): void {
   function charge(): void {
     // A press mid-throw waits for the landing: the result is already decided.
     if (state.phase === "throw") return;
+    state.editing = false;
     state.phase = "charge";
     state.throws += 1;
     render();
@@ -312,16 +318,18 @@ function main(): void {
     if (settings.sound) void device.AudioPlay({ application_name: APP, stock_path: LANDING_SOUND } as never).catch(report);
   }
 
-  function nextMode(): void {
+  /** The wheel walks through the modes, round and round: Coin, Dice, Number. */
+  function changeMode(delta: number): void {
     stopTimers();
-    state.mode = MODES[(MODES.indexOf(state.mode) + 1) % MODES.length]!;
+    state.mode = MODES[(MODES.indexOf(state.mode) + delta + MODES.length) % MODES.length]!;
     state.phase = "idle";
     state.result = "";
     render();
   }
 
   function turn(delta: number): void {
-    if (state.mode !== "number" || state.phase === "throw" || state.phase === "charge") return;
+    if (state.phase === "throw" || state.phase === "charge") return;
+    if (!state.editing) return changeMode(delta);
     const now = Date.now();
     const step = wheelStep(state.end, now - lastWheel < 120);
     lastWheel = now;
@@ -351,7 +359,16 @@ function main(): void {
     }
     if (event.action !== "short") return;
     if (event.key === "ok") {
-      if (state.phase !== "throw" && state.phase !== "charge") nextMode();
+      // In Number mode a press opens the range for the wheel, and the next press closes it.
+      if (state.mode === "number" && state.phase !== "throw" && state.phase !== "charge") {
+        state.editing = !state.editing;
+        if (!state.editing) save();
+        render();
+      }
+    } else if (event.key === "back" && state.editing) {
+      state.editing = false;
+      screen.reset();
+      render();
     } else if (event.key === "back") {
       // Firmware 1.3.1 clears the app's screen on a short Back.
       screen.reset();

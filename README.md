@@ -7,18 +7,18 @@ Flip a coin, roll a die or draw a random number on BUSY Bar. Hold Start to get r
 <img src="screenshots/front-3@8x.png" width="576" alt="Coin Flip, the front display">
 <img src="screenshots/front-1@8x.png" width="576" alt="Coin Flip, the front display">
 <img src="screenshots/front-2@8x.png" width="576" alt="Coin Flip, the front display">
-<img src="screenshots/back-3@8x.png" width="480" alt="Coin Flip, the back display">
 <img src="screenshots/back-1@8x.png" width="480" alt="Coin Flip, the back display">
 <img src="screenshots/back-2@8x.png" width="480" alt="Coin Flip, the back display">
+<img src="screenshots/back-3@8x.png" width="480" alt="Coin Flip, the back display">
 
 ## How to use
 
 - **Start**: Hold to get ready, let go to throw
-- **Wheel turn**: Number mode: sets the end of the range (1 to N, up to 9999; turn fast for big steps)
-- **Wheel press**: Next mode: Coin, Dice, Number
-- **Back**: Quits
+- **Wheel turn**: Changes the mode: Coin, Dice, Number (or the range end while you set it)
+- **Wheel press**: Number mode: set the range end (1 to N, up to 9999), press again when done
+- **Back**: Leaves the range setting, or quits
 
-The back display shows the result large, a picture of it and your last eight throws. The app remembers the mode and the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
+Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your last eight throws. The app remembers the mode and the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
 
 ## Settings
 
