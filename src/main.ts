@@ -65,7 +65,7 @@ function draw(mode: Mode, end: number): string {
 }
 
 /**
- * Saved between launches: the mode, the range end, and the settings' range end it was set against, so a new value
+ * Saved between launches: the latest mode (not used at start: the app opens on Coin), the range end, and the settings' range end it was set against, so a new value
  * saved in the settings wins over the wheel's. Written only when something in it changed, when a throw lands or the app
  * quits.
  */
@@ -385,7 +385,8 @@ function main(): void {
       if (stopped) return;
       const stored = loadStored();
       state.end = stored && stored.setting === settings.end ? stored.end : settings.end;
-      state.mode = stored?.mode ?? "coin";
+      // Always opens on Coin, the main option; only the range end is carried over.
+      state.mode = "coin";
       saved = stored ? `${stored.mode}:${stored.end}:${stored.setting}` : "";
       ready = true;
       render();

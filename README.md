@@ -18,7 +18,7 @@ Flip a coin, roll a die or draw a random number on BUSY Bar. Hold Start to get r
 - **Wheel press**: Number mode: set the range end (1 to N, up to 9999), press again when done
 - **Back**: Leaves the range setting, or quits
 
-Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your last eight throws. The app remembers the mode and the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
+Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your last eight throws. The app always opens on Coin and remembers the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
 
 ## Settings
 
