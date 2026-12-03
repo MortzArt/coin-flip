@@ -16,6 +16,7 @@ dist
 .DS_Store
 *.sw?
 tools/sheets/
+tools/sounds/
 
 # Kept out of the public repository by BUSY Bar Emulator
 .busy/

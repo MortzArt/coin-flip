@@ -22,7 +22,13 @@ const TITLE: Record<Mode, string> = { coin: "COIN", dice: "DICE", dice2: "2 DICE
 /** Colors of the result words, matched to the art. */
 const COLOR = { heads: "#FFD63AFF", tails: "#D6E2F4FF", dice: "#F4E6BEFF", diceOne: "#E8142CFF", number: "#62BEFFFF" };
 
-const LANDING_SOUND = "shared/sounds/volume_change.snd";
+/** The app's own sounds (tools/make_sounds.py): one as the throw leaves the hand, one as it lands. Dice and 2 Dice share theirs. */
+const SOUND: Record<Mode, { throw: string; land: string }> = {
+  coin: { throw: "sounds/coin_flip.snd", land: "sounds/coin_land.snd" },
+  dice: { throw: "sounds/dice_roll.snd", land: "sounds/dice_land.snd" },
+  dice2: { throw: "sounds/dice_roll.snd", land: "sounds/dice_land.snd" },
+  number: { throw: "sounds/number_roll.snd", land: "sounds/number_ding.snd" },
+};
 const STORE_KEY = "state";
 const HISTORY = 8;
 const MIN_END = 2;
@@ -356,6 +362,7 @@ function main(): void {
       }, 300);
     }
     render();
+    play(SOUND[mode].throw);
     landTimer = setTimeout(land, THROW_MS[mode]);
   }
 
@@ -368,7 +375,11 @@ function main(): void {
     console.log(`${APP}: ${state.mode} ${state.result}`);
     render();
     save();
-    if (settings.sound) void device.AudioPlay({ application_name: APP, stock_path: LANDING_SOUND } as never).catch(report);
+    play(SOUND[state.mode].land);
+  }
+
+  function play(path: string): void {
+    if (settings.sound) void device.AudioPlay({ application_name: APP, path } as never).catch(report);
   }
 
   /** The wheel walks through the modes, round and round: Coin, Dice, Number. */

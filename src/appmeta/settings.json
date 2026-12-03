@@ -12,7 +12,8 @@
     },
     "sound": {
       "type": "boolean",
-      "label": "Click on landing",
+      "label": "Sound effects",
+      "description": "The flip, the rattle of the dice and the landing.",
       "default": true
     }
   }

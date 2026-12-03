@@ -27,7 +27,7 @@ Flip a coin, roll one or two dice, or draw a random number on BUSY Bar. Hold Sta
 Change them in the BUSY Bar's local web interface.
 
 - **Number mode: up to**: Number mode draws from 1 to this. The wheel changes it too. Default: 100.
-- **Click on landing**: Default: on.
+- **Sound effects**: The flip, the rattle of the dice and the landing. Default: on.
 
 ## Build and install
 
