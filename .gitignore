@@ -16,3 +16,11 @@ dist
 .DS_Store
 *.sw?
 tools/sheets/
+
+# Kept out of the public repository by BUSY Bar Emulator
+.busy/
+submission/
+._*
+Thumbs.db
+desktop.ini
+/tools/make_art.py
