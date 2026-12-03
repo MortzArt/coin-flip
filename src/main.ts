@@ -202,8 +202,8 @@ function front(s: State): Element[] {
     s.mode === "dice2"
       ? [anim("anim_dice2l", "dice2_left", 0, 1), anim("anim_dice2r", "dice2_right", 1, 2)]
       : [anim(`anim_${s.mode}`, s.mode, 0, 1)];
-  // Two dice take more room on the left.
-  const X = s.mode === "dice2" ? 33 : 21;
+  if (s.mode === "dice2") return [...elements, ...pairMiddle(s)];
+  const X = 21;
   if (s.editing) {
     elements.push(text("word", `1-${s.end}`, "bold", COLOR.number, X, -2, { z_index: 3 }));
     elements.push(text("hint", "SET RANGE", "tiny", GRAY, X, 10, { z_index: 3 }));
@@ -264,6 +264,43 @@ function back(s: State): Element[] {
   elements.push(text("b_hint1", "HOLD START, LET GO to throw", "tiny", GRAY, 74, 62, { display: "back", align: "top_mid" }));
   elements.push(text("b_hint2", hints, "tiny", GRAY, 74, 71, { display: "back", align: "top_mid" }));
   return elements;
+}
+
+/**
+ * Width in px of each big digit picture (src/images/sum_N.png, sum_gold_N.png), from tools/make_art.py: the total of
+ * two dice is drawn with them, larger than any font of the bar.
+ */
+const DIGIT_W = [10, 6, 10, 10, 10, 10, 10, 10, 10, 10];
+const DIGIT_GAP = 2;
+/** Between the two dice, which rest in the corners: x 17..54. */
+const MIDDLE = 36;
+
+/** 2 Dice's front between its dice: the mode or READY as words, then each die's number and the total in big digits. */
+function pairMiddle(s: State): Element[] {
+  const center = { align: "top_mid", z_index: 3 };
+  if (s.phase === "idle" || (s.phase === "rest" && !s.result)) {
+    return [text("word", TITLE.dice2, "bold", WHITE, MIDDLE, -2, center), text("hint", "HOLD START", "tiny", GRAY, MIDDLE, 10, center)];
+  }
+  if (s.phase === "charge") {
+    return [text("word", "READY", "bold", WHITE, MIDDLE, -2, center), text("hint", "LET GO", "tiny", GRAY, MIDDLE, 10, center)];
+  }
+  if (s.phase !== "rest") return [];
+  const [a, b] = s.result.split("+").map(Number) as [number, number];
+  // Each die's own number, smaller, beside its die in the corner; the total big in the middle.
+  const dieColor = (n: number) => (n === 1 ? COLOR.diceOne : COLOR.dice);
+  const own = [
+    text("die_a", String(a), "bold", dieColor(a), 17, 1, { z_index: 3 }),
+    text("die_b", String(b), "bold", dieColor(b), 55, 1, { align: "top_right", z_index: 3 }),
+  ];
+  const digits = String(a + b).split("").map(Number);
+  const width = digits.reduce((w, d) => w + DIGIT_W[d]!, 0) + DIGIT_GAP * (digits.length - 1);
+  let x = MIDDLE - Math.floor(width / 2);
+  const total = digits.map((d, i) => {
+    const image: Element = { id: `sum${i}`, type: "image", path: `images/sum_${a === b ? "gold_" : ""}${d}.png`, x, y: 0, z_index: 3 };
+    x += DIGIT_W[d]! + DIGIT_GAP;
+    return image;
+  });
+  return [...own, ...total];
 }
 
 /** "3+4" as its total, "7". */

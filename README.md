@@ -20,7 +20,7 @@ Flip a coin, roll one or two dice, or draw a random number on BUSY Bar. Hold Sta
 - **Wheel press**: Number mode: set the range end (1 to N, up to 9999), press again when done
 - **Back**: Leaves the range setting, or quits
 
-2 Dice shows the total, in gold for doubles. Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your latest throws. The app always opens on Coin and remembers the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
+2 Dice lands a die in each corner with its number beside it, and the total big in the middle, in gold for doubles. Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your latest throws. The app always opens on Coin and remembers the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
 
 ## Settings
 
