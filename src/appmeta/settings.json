@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "range_end": {
+      "type": "integer",
+      "label": "Number mode: up to",
+      "description": "Number mode draws from 1 to this. The wheel changes it too.",
+      "default": 100,
+      "min": 2,
+      "max": 9999
+    },
+    "sound": {
+      "type": "boolean",
+      "label": "Click on landing",
+      "default": true
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "id": "dev.mortzart.coinflip",
+  "name": "Coin Flip",
+  "version": "0.1.0",
+  "api_version": "27.12.0",
+  "description": "Hold Start to get the coin ready, let go to flip it: a spinning coin lands on heads or tails.",
+  "author": "MortzArt"
+}
