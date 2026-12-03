@@ -2,23 +2,25 @@
 
 # Coin Flip
 
-Flip a coin, roll a die or draw a random number on BUSY Bar. Hold Start to get ready, let go to throw: the coin spins across the display, the die bounces off the wall, the lottery ball whirls, and the result lands in big letters.
+Flip a coin, roll one or two dice, or draw a random number on BUSY Bar. Hold Start to get ready, let go to throw: the coin spins across the display, the dice bounce off the wall, the lottery ball whirls, and the result lands in big letters.
 
 <img src="screenshots/front-3@8x.png" width="576" alt="Coin Flip, the front display">
 <img src="screenshots/front-1@8x.png" width="576" alt="Coin Flip, the front display">
+<img src="screenshots/front-4@8x.png" width="576" alt="Coin Flip, the front display">
 <img src="screenshots/front-2@8x.png" width="576" alt="Coin Flip, the front display">
 <img src="screenshots/back-1@8x.png" width="480" alt="Coin Flip, the back display">
 <img src="screenshots/back-2@8x.png" width="480" alt="Coin Flip, the back display">
-<img src="screenshots/back-3@8x.png" width="480" alt="Coin Flip, the back display">
+<img src="screenshots/back-5@8x.png" width="480" alt="Coin Flip, the back display">
+<img src="screenshots/back-4@8x.png" width="480" alt="Coin Flip, the back display">
 
 ## How to use
 
 - **Start**: Hold to get ready, let go to throw
-- **Wheel turn**: Changes the mode: Coin, Dice, Number (or the range end while you set it)
+- **Wheel turn**: Changes the mode: Coin, Dice, 2 Dice, Number (or the range end while you set it)
 - **Wheel press**: Number mode: set the range end (1 to N, up to 9999), press again when done
 - **Back**: Leaves the range setting, or quits
 
-Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your last eight throws. The app always opens on Coin and remembers the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
+2 Dice shows the total, in gold for doubles. Turn the wheel fast for big steps while setting the range. The back display shows the result large, a picture of it and your latest throws. The app always opens on Coin and remembers the range. The pictures and animations are drawn by tools/make_art.py and packed with the BUSY Bar firmware's seq2anim encoder.
 
 ## Settings
 

@@ -12,11 +12,12 @@ const GRAY = "#8A8F9CFF";
  * How long each one-shot section of the animations lasts, in ms (frames / 25 fps). They come from tools/make_art.py:
  * when the art changes, copy the durations it prints.
  */
-const THROW_MS = { coin: 1600, dice: 1440, number: 1000 } as const;
+const THROW_MS = { coin: 1600, dice: 1440, dice2: 1440, number: 1000 } as const;
 
-type Mode = "coin" | "dice" | "number";
-const MODES: Mode[] = ["coin", "dice", "number"];
-const TITLE: Record<Mode, string> = { coin: "COIN", dice: "DICE", number: "NUMBER" };
+type Mode = "coin" | "dice" | "dice2" | "number";
+/** The wheel's order, and Coin, the first, is where the app opens. */
+const MODES: Mode[] = ["coin", "dice", "dice2", "number"];
+const TITLE: Record<Mode, string> = { coin: "COIN", dice: "DICE", dice2: "2 DICE", number: "NUMBER" };
 
 /** Colors of the result words, matched to the art. */
 const COLOR = { heads: "#FFD63AFF", tails: "#D6E2F4FF", dice: "#F4E6BEFF", diceOne: "#E8142CFF", number: "#62BEFFFF" };
@@ -36,7 +37,7 @@ type State = {
   phase: Phase;
   /** Upper end of number mode's range, from 1. */
   end: number;
-  /** The result of the latest throw in this mode: "heads"/"tails", "1".."6", or the number. */
+  /** The result of the latest throw in this mode: "heads"/"tails", "1".."6", "3+4" for two dice, or the number. */
   result: string;
   /** While a number is drawn, what the text area flickers through. */
   flicker: string;
@@ -61,6 +62,7 @@ const randomInt = (lo: number, hi: number) => lo + Math.floor(Math.random() * (h
 function draw(mode: Mode, end: number): string {
   if (mode === "coin") return Math.random() < 0.5 ? "heads" : "tails";
   if (mode === "dice") return String(randomInt(1, 6));
+  if (mode === "dice2") return `${randomInt(1, 6)}+${randomInt(1, 6)}`;
   return String(randomInt(1, end));
 }
 
@@ -162,13 +164,16 @@ const text = (id: string, value: string, font: string, color: string, x: number,
   ...extra,
 });
 
-/** The animation section for the state: idle, charge, the throw that ends on the result, then its resting loop. */
-function section(s: State): { name: string; loop: boolean } {
+/**
+ * The animation section for the state: idle, charge, the throw that ends on the result, then its resting loop. Two
+ * dice play one file each; `die` says which one's result ends the throw.
+ */
+function section(s: State, die = 0): { name: string; loop: boolean } {
   if (s.phase === "charge") return { name: "charge", loop: true };
   if (s.phase === "idle" || !s.result) return { name: "idle", loop: true };
-  const tail = s.mode === "coin" ? s.result : s.mode === "dice" ? s.result : "";
+  const tail = s.mode === "coin" || s.mode === "dice" ? s.result : s.mode === "dice2" ? s.result.split("+")[die]! : "";
   if (s.phase === "throw") {
-    const verb = s.mode === "coin" ? "flip" : s.mode === "dice" ? "roll" : "draw";
+    const verb = s.mode === "coin" ? "flip" : s.mode === "number" ? "draw" : "roll";
     return { name: tail ? `${verb}_${tail}` : verb, loop: false };
   }
   return { name: tail ? `rest_${tail}` : "rest", loop: true };
@@ -178,32 +183,42 @@ function section(s: State): { name: string; loop: boolean } {
 function resultWord(s: State): { word: string; color: string } {
   if (s.mode === "coin") return { word: s.result.toUpperCase(), color: s.result === "heads" ? COLOR.heads : COLOR.tails };
   if (s.mode === "dice") return { word: s.result, color: s.result === "1" ? COLOR.diceOne : COLOR.dice };
+  if (s.mode === "dice2") {
+    const [a, b] = s.result.split("+").map(Number) as [number, number];
+    // Doubles in gold.
+    return { word: String(a + b), color: a === b ? COLOR.heads : COLOR.dice };
+  }
   return { word: s.result, color: COLOR.number };
 }
 
 /** Front display, 72x16 in color: the animation on the left (and across, mid-throw), the result as words beside it. */
 function front(s: State): Element[] {
-  const sec = section(s);
-  const elements: Element[] = [
-    // The id changes with every throw and mode, so a new throw always plays its animation from the first frame.
-    { id: `anim_${s.mode}_${s.throws % 2}`, type: "animation", path: `animations/${s.mode}.anim`, section: sec.name, loop: sec.loop, x: 0, y: 0, z_index: 1 },
-  ];
-  const X = 21;
+  // The id changes with every throw and mode, so a new throw always plays its animation from the first frame.
+  const anim = (id: string, file: string, die: number, z: number): Element => {
+    const sec = section(s, die);
+    return { id: `${id}_${s.throws % 2}`, type: "animation", path: `animations/${file}.anim`, section: sec.name, loop: sec.loop, x: 0, y: 0, z_index: z };
+  };
+  const elements: Element[] =
+    s.mode === "dice2"
+      ? [anim("anim_dice2l", "dice2_left", 0, 1), anim("anim_dice2r", "dice2_right", 1, 2)]
+      : [anim(`anim_${s.mode}`, s.mode, 0, 1)];
+  // Two dice take more room on the left.
+  const X = s.mode === "dice2" ? 33 : 21;
   if (s.editing) {
-    elements.push(text("word", `1-${s.end}`, "bold", COLOR.number, X, -2, { z_index: 2 }));
-    elements.push(text("hint", "SET RANGE", "tiny", GRAY, X, 10, { z_index: 2 }));
+    elements.push(text("word", `1-${s.end}`, "bold", COLOR.number, X, -2, { z_index: 3 }));
+    elements.push(text("hint", "SET RANGE", "tiny", GRAY, X, 10, { z_index: 3 }));
   } else if (s.phase === "idle" || (s.phase === "rest" && !s.result)) {
     // The mode's name, so turning the wheel says where it went.
-    elements.push(text("word", TITLE[s.mode], "bold", WHITE, X, -2, { z_index: 2 }));
-    elements.push(text("hint", s.mode === "number" ? `1-${s.end}` : "HOLD START", "tiny", GRAY, X, 10, { z_index: 2 }));
+    elements.push(text("word", TITLE[s.mode], "bold", WHITE, X, -2, { z_index: 3 }));
+    elements.push(text("hint", s.mode === "number" ? `1-${s.end}` : "HOLD START", "tiny", GRAY, X, 10, { z_index: 3 }));
   } else if (s.phase === "charge") {
-    elements.push(text("word", "READY", "bold", WHITE, X, -2, { z_index: 2 }));
-    elements.push(text("hint", "LET GO", "tiny", GRAY, X, 10, { z_index: 2 }));
+    elements.push(text("word", "READY", "bold", WHITE, X, -2, { z_index: 3 }));
+    elements.push(text("hint", "LET GO", "tiny", GRAY, X, 10, { z_index: 3 }));
   } else if (s.phase === "throw" && s.mode === "number") {
-    elements.push(text("big", s.flicker, "extra_large", GRAY, X, 1, { z_index: 2 }));
+    elements.push(text("big", s.flicker, "extra_large", GRAY, X, 1, { z_index: 3 }));
   } else if (s.phase === "rest") {
     const { word, color } = resultWord(s);
-    elements.push(text("big", word, "extra_large", color, X, 1, { z_index: 2 }));
+    elements.push(text("big", word, "extra_large", color, X, 1, { z_index: 3 }));
   }
   return elements;
 }
@@ -215,15 +230,18 @@ function back(s: State): Element[] {
   const modes = MODES.map((m) => (m === s.mode ? `[${TITLE[m]}]` : TITLE[m])).join("  ");
   elements.push(text("b_modes", modes, "small", WHITE, 74, 0, { display: "back", align: "top_mid" }));
 
-  const image =
-    s.mode === "coin"
-      ? s.result && s.phase === "rest" ? `back_${s.result}` : "back_coin"
-      : s.mode === "dice"
-        ? `back_dice_${s.result && s.phase === "rest" ? s.result : "5"}`
-        : "back_number";
-  elements.push({ id: "b_image", type: "image", path: `images/${image}.png`, x: 4, y: 14, ...on });
+  const landed = s.phase === "rest" && s.result !== "";
+  if (s.mode === "dice2") {
+    const [a, b] = landed ? s.result.split("+") : ["5", "2"];
+    elements.push({ id: "b_image", type: "image", path: `images/back_dice_${a}.png`, x: 2, y: 14, ...on });
+    elements.push({ id: "b_image2", type: "image", path: `images/back_dice_${b}.png`, x: 48, y: 14, ...on });
+  } else {
+    const image =
+      s.mode === "coin" ? (landed ? `back_${s.result}` : "back_coin") : s.mode === "dice" ? `back_dice_${landed ? s.result : "5"}` : "back_number";
+    elements.push({ id: "b_image", type: "image", path: `images/${image}.png`, x: 4, y: 14, ...on });
+  }
 
-  const right = 56;
+  const right = s.mode === "dice2" ? 98 : 56;
   if (s.phase === "rest" && s.result) {
     const { word } = resultWord(s);
     elements.push(text("b_result", word, "extra_large", WHITE, right, 16, on));
@@ -234,14 +252,24 @@ function back(s: State): Element[] {
   } else {
     elements.push(text("b_result", s.mode === "number" ? `1-${s.end}` : "-", "extra_large", WHITE, right, 16, on));
   }
-  const past = s.history[s.mode].map((r) => (s.mode === "coin" ? r[0]!.toUpperCase() : r)).join(" ");
-  elements.push(text("b_history", past ? `LAST: ${past}` : "NO THROWS YET", "tiny", GRAY, right, 36, on));
+  if (s.mode === "dice2" && landed) elements.push(text("b_sum", s.result.replace("+", " + "), "tiny", GRAY, right, 34, on));
+  // Two dice leave less room on the right: their sums, the latest few.
+  const shown = s.mode === "dice2" ? s.history[s.mode].slice(0, 3).map(sumOf) : s.history[s.mode];
+  const past = shown.map((r) => (s.mode === "coin" ? r[0]!.toUpperCase() : r)).join(" ");
+  const pastLine = past ? `LAST: ${past}` : s.mode === "dice2" ? "NO ROLLS" : "NO THROWS YET";
+  elements.push(text("b_history", pastLine, "tiny", GRAY, right, s.mode === "dice2" ? 44 : 36, on));
   if (s.mode === "number") elements.push(text("b_range", `RANGE 1-${s.end}`, "tiny", GRAY, right, 45, on));
 
   const hints = s.editing ? "TURN range   PRESS done" : s.mode === "number" ? "TURN mode   PRESS set range" : "TURN WHEEL  change mode";
   elements.push(text("b_hint1", "HOLD START, LET GO to throw", "tiny", GRAY, 74, 62, { display: "back", align: "top_mid" }));
   elements.push(text("b_hint2", hints, "tiny", GRAY, 74, 71, { display: "back", align: "top_mid" }));
   return elements;
+}
+
+/** "3+4" as its total, "7". */
+function sumOf(pair: string): string {
+  const [a, b] = pair.split("+").map(Number) as [number, number];
+  return String(a + b);
 }
 
 // ------------------------------------------------------------------------------------------------------- the app
@@ -252,7 +280,7 @@ function back(s: State): Element[] {
 function main(): void {
   const screen = createScreen();
   let settings = readSettings(null);
-  const state: State = { mode: "coin", phase: "idle", end: 100, result: "", flicker: "", editing: false, throws: 0, history: { coin: [], dice: [], number: [] } };
+  const state: State = { mode: "coin", phase: "idle", end: 100, result: "", flicker: "", editing: false, throws: 0, history: { coin: [], dice: [], dice2: [], number: [] } };
   let saved = "";
   let ready = false;
   let stopped = false;

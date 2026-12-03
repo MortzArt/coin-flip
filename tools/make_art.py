@@ -6,6 +6,8 @@ here and the random parts use fixed seeds, so two runs give identical files.
     src/animations/coin.anim     idle, charge, flip_heads, flip_tails, rest_heads, rest_tails
     src/animations/dice.anim     idle, charge, roll_1 .. roll_6, rest_1 .. rest_6
     src/animations/number.anim   idle, charge, draw, rest
+    src/animations/dice2_left.anim, dice2_right.anim              two dice, played one over the other: the sections
+                                                                  of dice.anim in each, frame for frame alike
     src/images/back_heads.png, back_tails.png, back_coin.png      the coin's faces, and the coin turning
     src/images/back_dice_1.png .. back_dice_6.png                 the die's faces
     src/images/back_number.png                                    the lottery ball
@@ -21,8 +23,9 @@ Run it with the project's Python (3.14 + Pillow):
 The .anim files are packed with the firmware's own encoder (scripts/seq2anim.py). FIRMWARE points at a copy of
 busybar-firmware; without it the copy in <busybar>/.tools is used.
 
-Every mode has its thing at home in x 2..15, y 1..14, and leaves x >= 19 to the app's text in idle, charge, rest and
-the last frame of a one-shot (the number ball: in every frame).
+Coin, die and number ball are at home in x 2..15, y 1..14, and leave x >= 19 to the app's text in idle, charge, rest
+and the last frame of a one-shot (the number ball: in every frame). The pair of dice is at home in x 1..14 and
+x 17..30, and leaves x >= 33 to the text in the same frames.
   The coin: a two-metal token. Heads is gold with a crown, tails is silver with a crescent moon and a star.
   The die: ivory, seen from above, with unlit pixels for pips and a big red pip for the one.
   The number: a blue lottery ball with a '#' on its label.
@@ -997,6 +1000,266 @@ def ball_draw():
     return frames
 
 
+# ------------------------------------------------------------------------------------------------ the pair of dice
+
+# Double dice: two files played at once, one over the other, each a whole 72x16 frame with one die in it. The left
+# die is at home in x 1..14, the right one in x 17..30, and the sum is the app's text from x 33 on. The right file is
+# drawn on top: its die carries a ring of unlit pixels, so where the two dice meet a dark line parts them.
+#
+# The throw is one story told by both files. The right die flies to the wall, bounces and rolls back. The left one
+# leaves a moment later and skids short. The right die, on its way back, knocks into it: the left die is sent home
+# and stops first, the right one recoils, rolls the rest of the way and stops last.
+PAIR_HOME = {"L": 1, "R": 17}
+PAIR_IDLE = {"L": 3, "R": 4}  # the faces of an unrolled pair
+PAIR_TEXT_X = 33
+PAIR_GLINT = {"L": (22, 10, 19), "R": (30, 18, 27)}  # frames of: the glint at rest, the glint in idle, idle's twinkle
+PAIR_OUT = {"L": [3, 6, 2], "R": [4, 1, 5, 3]}  # the faces up on the way out, the same for every result
+
+# The rattles, as RATTLE: (face, face it turns to, part of the turn, direction, dx, dy). The two are out of step:
+# one die turns while the other lies flat, and they jump opposite ways.
+PAIR_RATTLE = {
+    "L": [
+        (3, 3, 0.0, 1, 0, 0),
+        (3, 1, 0.3, 1, 0, -1),
+        (3, 1, 0.7, 1, 1, 0),
+        (1, 1, 0.0, 1, 1, 1),
+        (1, 5, 0.35, -1, 0, 0),
+        (5, 5, 0.0, -1, -1, -1),
+        (5, 6, 0.3, 1, 0, 1),
+        (5, 6, 0.7, 1, 1, 0),
+        (6, 6, 0.0, 1, 1, -1),
+        (6, 2, 0.35, -1, 0, 0),
+        (6, 2, 0.7, -1, 0, 1),
+        (2, 2, 0.0, -1, -1, 0),
+        (2, 3, 0.3, 1, 0, -1),
+        (2, 3, 0.7, 1, 1, 0),
+        (3, 3, 0.0, 1, 1, 1),
+        (3, 3, 0.0, 1, 0, -1),
+    ],
+    "R": [
+        (4, 4, 0.0, 1, 0, 0),
+        (4, 4, 0.0, 1, 1, 1),
+        (4, 6, 0.2, -1, 0, 0),
+        (4, 6, 0.65, -1, -1, -1),
+        (6, 6, 0.0, -1, -1, 0),
+        (6, 3, 0.35, 1, -1, 1),
+        (3, 3, 0.0, 1, 1, 0),
+        (3, 3, 0.0, 1, 0, -1),
+        (3, 1, 0.2, -1, 0, 0),
+        (3, 1, 0.65, -1, -1, 1),
+        (1, 1, 0.0, -1, -1, 0),
+        (1, 2, 0.35, 1, -1, -1),
+        (2, 2, 0.0, 1, 1, 0),
+        (2, 2, 0.0, 1, 0, 1),
+        (2, 4, 0.35, -1, -1, 0),
+        (2, 4, 0.8, -1, 0, -1),
+    ],
+}
+
+
+def place_die(canvas, which, rows, left, top):
+    """One die of the pair, as rows of colors; the right one with its ring of unlit pixels."""
+    if which == "R":
+        for j, row in enumerate(rows):
+            for i, color in enumerate(row):
+                if color:
+                    for ax in (-1, 0, 1):
+                        for ay in (-1, 0, 1):
+                            canvas.plot(left + i + ax, top + j + ay, BLACK)
+    stamp_colors(canvas, rows, left, top)
+
+
+def lit_die(sprite):
+    """A die sprite of palette keys as rows of colors, facing us."""
+    return [[DIE_TONE["lit"][key] if key != "." else None for key in row] for row in sprite]
+
+
+def pair_resting(which, n, glint_at, star_at=None, count=50):
+    """A calm loop: one die of the pair at home on n, a glint crossing it once."""
+    home = PAIR_HOME[which]
+    frames = []
+    for k in range(count):
+        canvas = Bitmap()
+        sprite = DIE_FACE[n]
+        if glint_at <= k < glint_at + len(GLINT_STEPS):
+            sprite = swept(sprite, GLINT_STEPS[k - glint_at], keep="pRr", soft="WS")
+        place_die(canvas, which, lit_die(sprite), home, HOME_Y)
+        if star_at is not None and star_at <= k < star_at + 6:
+            twinkle(canvas, home + 13, HOME_Y + 1, [0, 1, 2, 2, 1, 0][k - star_at], DIE_STAR)
+        frames.append(canvas)
+    return frames
+
+
+def pair_charge(which):
+    """Held: one die of the pair rattling. Played together the two knock about in the fist, out of step."""
+    frames = []
+    for face, next_face, a, direction, dx, dy in PAIR_RATTLE[which]:
+        canvas = Bitmap()
+        rows = die_turn(face, next_face, a, direction)
+        place_die(canvas, which, rows, PAIR_HOME[which] + dx + (COIN - len(rows[0])) // 2, HOME_Y + dy)
+        frames.append(canvas)
+    return frames
+
+
+def pair_faces(which, n):
+    """The faces up on the way back, the last one n, and the face that peeks as the die rocks."""
+    rnd = random.Random((200 if which == "L" else 300) + n)
+    start = PAIR_OUT[which][-1]
+    if which == "L":
+        ways = [(a,) for a in range(1, 7) if neighbours(start, a) and neighbours(a, n)]
+    else:
+        ways = [(a, b) for a in range(1, 7) for b in range(1, 7) if neighbours(start, a) and neighbours(a, b) and neighbours(b, n) and a != n]
+    peek = rnd.choice([f for f in range(1, 7) if neighbours(n, f)])
+    return [start, *rnd.choice(ways), n], peek
+
+
+def turned(faces, turns, direction):
+    """The die `turns` quarter turns along a list of faces."""
+    i = min(len(faces) - 2, int(turns + 1e-9))
+    return die_turn(faces[i], faces[i + 1], turns - i, direction)
+
+
+RIGHT_WALL = 7  # the frame the right die hits the wall, its left edge at x 58
+PAIR_HIT = 12  # the frame the two dice meet: the left one at x 23, the right one at x 37
+LEFT_HOME_AT = 22  # the frames they are back home
+RIGHT_HOME_AT = 28
+PAIR_ROCK = {"L": [0.14, 0.2, 0.1], "R": [0.12, 0.18, 0.08]}
+
+
+def left_die(k, faces, n, peek):
+    """The left die at frame k of a roll: (x of its left edge, rows of colors, left edge to pin it to or None)."""
+    idle = PAIR_IDLE["L"]
+    if k == 0:
+        return 0.0, die_turn(idle, idle, 0, 1), None
+    if k < PAIR_HIT:
+        x = 1 + 22 * (1 - (1 - max(0, k - 1) / (PAIR_HIT - 1)) ** 2)
+        return x, turned(PAIR_OUT["L"], 2 * (x - 1) / 22, 1), None
+    if k == PAIR_HIT:
+        rows = die_columns(PAIR_OUT["L"][-1], 12, "lit")  # flat, squeezed by the knock from the right
+        for y in (0, COIN - 1):
+            rows[y][0] = rows[y][-1] = None
+        return 23.0, rows, 23
+    if k <= LEFT_HOME_AT:
+        x = 23 - 22 * (1 - (1 - (k - PAIR_HIT) / (LEFT_HOME_AT - PAIR_HIT)) ** 1.6)
+        return x, turned(faces, 2 * (23 - x) / 22, -1), None
+    j = k - LEFT_HOME_AT
+    return 1.0, die_turn(n, peek, PAIR_ROCK["L"][j - 1] if j <= 3 else 0, -1), 1
+
+
+def right_die(k, faces, n, peek):
+    """The right die at frame k of a roll, as left_die."""
+    idle = PAIR_IDLE["R"]
+    if k == 0:
+        return 16.0, die_turn(idle, idle, 0, 1), None
+    if k < RIGHT_WALL:
+        return 17 + 41 * k / RIGHT_WALL, turned(PAIR_OUT["R"], 3 * k / RIGHT_WALL, 1), None
+    if k == RIGHT_WALL:
+        rows = die_columns(PAIR_OUT["R"][-1], 12, "lit")  # flat against the wall, squeezed by the hit
+        for y in (0, COIN - 1):
+            rows[y][0] = rows[y][-1] = None
+        return 58.0, rows, W - 1 - 12
+    if k <= PAIR_HIT:
+        # One quarter turn in the air from the wall to the knock: it meets the left die flat.
+        x = 58 - 21 * (k - RIGHT_WALL) / (PAIR_HIT - RIGHT_WALL)
+        return x, turned(faces, (58 - x) / 21, -1), None
+    if k <= PAIR_HIT + 2:
+        return 37.0 + [2, 3][k - PAIR_HIT - 1], die_turn(faces[1], faces[1], 0, -1), None  # the recoil, flat
+    if k <= RIGHT_HOME_AT:
+        # Two quarter turns over the last 23 px: rolling, hardly slipping.
+        x = 40 - 23 * (1 - (1 - (k - PAIR_HIT - 2) / (RIGHT_HOME_AT - PAIR_HIT - 2)) ** 1.7)
+        return x, turned(faces, 1 + 2 * (40 - x) / 23, -1), None
+    j = k - RIGHT_HOME_AT
+    return 17.0, die_turn(n, peek, PAIR_ROCK["R"][j - 1] if j <= 3 else 0, -1), 17
+
+
+def left_reach(k):
+    """The rightmost column the left die covers at frame k of a roll: the same for every result."""
+    faces, peek = pair_faces("L", 1)
+    x, rows, pinned = left_die(min(k, ROLL_FRAMES - 1), faces, 1, peek)
+    left = pinned if pinned is not None else round(x) + (COIN - len(rows[0])) // 2
+    return left + len(rows[0]) - 1
+
+
+def pair_roll(which, n):
+    """Released: one die of the pair in the throw described above, stopping at its home on n."""
+    rnd = random.Random(41 if which == "L" else 43)  # the same sparks for every result
+    sparks = Sparks()
+    faces, peek = pair_faces(which, n)
+    home = PAIR_HOME[which]
+    home_at = LEFT_HOME_AT if which == "L" else RIGHT_HOME_AT
+    frames = []
+    last_x = None
+    for k in range(ROLL_FRAMES):
+        canvas = Bitmap()
+        x, rows, pinned = (left_die if which == "L" else right_die)(k, faces, n, peek)
+        v = 0.0 if last_x is None else x - last_x
+        last_x = x
+        width = len(rows[0])
+        left = pinned if pinned is not None else round(x) + (COIN - width) // 2
+        right = left + width - 1
+        # In the middle of a fast turn the die is off the table: the right one jumps up, the left one down.
+        dy = 0
+        if width > 16 and abs(v) >= 2 and pinned is None:
+            dy = -1 if which == "R" else 1
+        at_wall = which == "R" and k == RIGHT_WALL
+        # The right file is drawn over the left die: its streaks and sparks keep clear of it.
+        keep_off = max(left_reach(k + m) for m in range(6)) + 2 if which == "R" else 0
+
+        if abs(v) >= 3 and not at_wall:
+            lines = ((2, 0.9), (6, 0.5), (9, 1.0), (12, 0.6)) if which == "R" else ((3, 0.7), (7, 1.0), (11, 0.5))
+            for row, part in lines:
+                length = min(11, round(abs(v) * 1.4 * part))
+                for m in range(1, length + 1):
+                    sx = left - m if v > 0 else right + m
+                    if sx >= keep_off:
+                        canvas.plot(sx, HOME_Y + dy + row, DIE_STREAK[min(2, m * 3 // (length + 1))])
+        if abs(v) >= 2 and k % 2 == (0 if which == "R" else 1) and not at_wall:
+            sx = (left - rnd.randint(0, 3)) if v > 0 else (right + rnd.randint(0, 3))
+            sy, life, star = rnd.randint(1, 14), rnd.randint(3, 5), rnd.random() < 0.3
+            if sx - 1 >= keep_off:
+                sparks.add(sx, sy, 0, 0, k, life, DIE_SPARK, star)
+        if at_wall:
+            for m in range(8):
+                angle = (m - 3.5) / 3.5 * 1.2
+                speed = rnd.uniform(2.0, 4.2)
+                sparks.add(W - 2, 8 + math.sin(angle) * 6, -math.cos(angle) * speed, math.sin(angle) * speed * 0.4, k, rnd.randint(4, 6), DIE_SPARK, m % 3 == 0)
+        if which == "R" and k == PAIR_HIT:
+            # The knock: sparks run along the rows above and below the dice, the only free ones there.
+            for m in range(8):
+                sparks.add(36, 0 if m % 2 else H - 1, (1 if m % 4 < 2 else -1) * rnd.uniform(0.7, 2.4), 0, k, rnd.randint(3, 5), DIE_SPARK)
+        if which == "R" and k == PAIR_HIT + 1:
+            # And hang for a moment in the gap that opens between them.
+            for m in range(3):
+                sparks.add(36 + m, 3 + m * 4 + rnd.randint(0, 1), 0, 0, k, rnd.randint(2, 3), DIE_SPARK)
+        if k == home_at:
+            for m in range(3):
+                sparks.add(home + COIN + 1, 3 + m * 5, rnd.uniform(0.6, 1.4), (m - 1) * 0.4, k, 4, DIE_SPARK)
+        sparks.draw(canvas, k)
+        if which == "R" and RIGHT_WALL <= k < RIGHT_WALL + 3:
+            for y in range(1 + (k - RIGHT_WALL) * 2, H - 1 - (k - RIGHT_WALL) * 2):
+                canvas.plot(W - 1, y, [rgb("#FFFFFF"), rgb("#C8A860"), rgb("#7A6438")][k - RIGHT_WALL])
+
+        place_die(canvas, which, rows, left, HOME_Y + dy)
+        if which == "R" and k == PAIR_HIT:
+            # The knock flashes in the two unlit columns between the squeezed left die and the right one.
+            for y in range(2, 12):
+                canvas.plot(35, HOME_Y + y, DIE_STAR[0])
+            for y in range(5, 9):
+                canvas.plot(36, HOME_Y + y, DIE_STAR[0])
+        star_at = home_at + 2
+        if star_at <= k < star_at + 5:
+            twinkle(canvas, home + 13, HOME_Y + 1, [0, 1, 2, 1, 0][k - star_at], DIE_STAR)
+        frames.append(canvas)
+    return frames
+
+
+def together(under, over):
+    """Two frames as the bar shows them: the second drawn over the first."""
+    both = Bitmap(under.width, under.height)
+    both.lit = {**under.lit, **over.lit}
+    return both
+
+
 # ------------------------------------------------------------------------------- the back display: die and ball
 
 
@@ -1156,7 +1419,7 @@ def back_sheet(images, path, scale=4):
 ONE_SHOT = ("flip_", "roll_", "draw")
 
 
-def write_anim(stem, named, all_clear=False):
+def write_anim(stem, named, all_clear=False, text_x=TEXT_X, window=(0, 0, 20, 16)):
     """Checks the frames of an animation, packs them into src/animations/<stem>.anim and writes its sheets."""
     for name, part in named:
         once = name.startswith(ONE_SHOT)
@@ -1164,7 +1427,7 @@ def write_anim(stem, named, all_clear=False):
             assert frame.width == W and frame.height == H
             assert all(color[3] == 255 for color in frame.colors()), f"{stem} {name}: a half transparent pixel"
             if all_clear or not once or i == len(part) - 1:
-                assert not frame.reaches(TEXT_X), f"{stem} {name} frame {i} draws where the text goes"
+                assert not frame.reaches(text_x), f"{stem} {name} frame {i} draws where the text goes"
 
     frames, sections = [], []
     for name, part in named:
@@ -1199,7 +1462,7 @@ def write_anim(stem, named, all_clear=False):
         if name.startswith(("flip_", "roll_")):
             contact_sheet(part, SHEETS / f"review-{stem}-{name}.png", zoom=4, columns=5)
         else:
-            contact_sheet(part, SHEETS / f"review-{stem}-{name}.png", zoom=8, columns=9, window=(0, 0, 20, 16))
+            contact_sheet(part, SHEETS / f"review-{stem}-{name}.png", zoom=8, columns=1480 // ((window[2] - window[0]) * 8 + GUTTER), window=window)
     return anim
 
 
@@ -1248,6 +1511,33 @@ def main():
     assert whirl[0] == ball_idle[0], "charge must start from the idle ball"
     assert drawing[-1] == ball_rest[0], "the draw must end on the first frame of the rest"
     written.append(write_anim("number", [("idle", ball_idle), ("charge", whirl), ("draw", drawing), ("rest", ball_rest)], all_clear=True))
+
+    # The pair of dice: two files with the same sections, frame for frame.
+    pair = {}
+    for which, stem in (("L", "dice2_left"), ("R", "dice2_right")):
+        rest_glint, idle_glint, idle_star = PAIR_GLINT[which]
+        pair_idle = pair_resting(which, PAIR_IDLE[which], idle_glint, idle_star)
+        pair_rattle = pair_charge(which)
+        pair_rolls = {n: pair_roll(which, n) for n in range(1, 7)}
+        pair_rests = {n: pair_resting(which, n, rest_glint) for n in range(1, 7)}
+        assert len(pair_idle) == 50 and len(pair_rattle) == 16
+        assert pair_rattle[0] == pair_idle[0], "charge must start from the idle die"
+        for n in range(1, 7):
+            assert len(pair_rolls[n]) == 36 and len(pair_rests[n]) == 50
+            assert pair_rolls[n][0] == pair_rolls[1][0], "every roll starts alike"
+            assert pair_rolls[n][-1] == pair_rests[n][0], "a roll must end on the first frame of its rest"
+        pair[which] = [("idle", pair_idle), ("charge", pair_rattle), *((f"roll_{n}", pair_rolls[n]) for n in range(1, 7)), *((f"rest_{n}", pair_rests[n]) for n in range(1, 7))]
+        written.append(write_anim(stem, pair[which], text_x=PAIR_TEXT_X, window=(0, 0, 36, 16)))
+    assert [(name, len(part)) for name, part in pair["L"]] == [(name, len(part)) for name, part in pair["R"]], "the two files must keep step"
+    # The two files as the bar shows them, the right one over the left one.
+    both = {name: (dict(pair["L"])[name], dict(pair["R"])[name]) for name, _ in pair["L"]}
+    for name in ("idle", "charge", "rest_2"):
+        frames = [together(a, b) for a, b in zip(*both[name])]
+        contact_sheet(frames, SHEETS / f"review-dice2-{name}.png", zoom=8, columns=5, window=(0, 0, 36, 16))
+    for a, b in ((1, 6), (3, 3), (5, 2), (6, 4)):
+        frames = [together(x, y) for x, y in zip(dict(pair["L"])[f"roll_{a}"], dict(pair["R"])[f"roll_{b}"])]
+        contact_sheet(frames, SHEETS / f"review-dice2-roll_{a}+{b}.png", zoom=4, columns=5)
+        contact_sheet(frames, SHEETS / f"dice2-roll_{a}+{b}.png")
 
     # The pictures.
     images = APP / "src/images"
