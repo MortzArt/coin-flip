@@ -283,8 +283,8 @@ function pairMiddle(s: State): Element[] {
   // Each die's own number, smaller, beside its die in the corner; the total big in the middle.
   const dieColor = (n: number) => (n === 1 ? COLOR.diceOne : COLOR.dice);
   const own = [
-    text("die_a", String(a), "bold", dieColor(a), 17, 1, { z_index: 3 }),
-    text("die_b", String(b), "bold", dieColor(b), 55, 1, { align: "top_right", z_index: 3 }),
+    text("die_a", String(a), "bold", dieColor(a), 17, 2, { z_index: 3 }),
+    text("die_b", String(b), "bold", dieColor(b), 55, 2, { align: "top_right", z_index: 3 }),
   ];
   // The total in the bar's biggest font, as the other modes show their results; gold for doubles.
   const total = [text("big", String(a + b), "extra_large", a === b ? COLOR.heads : COLOR.dice, MIDDLE, 1, { align: "top_mid", z_index: 3 })];
